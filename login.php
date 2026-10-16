@@ -36,7 +36,7 @@ function routeUserBasedOnRole($role) {
             $perms = $user['permissions'] ?? [];
             
             // Priority 1: Direct Interface Access
-            if (in_array('cashier:access', $perms)) return 'cashier.php';
+            // POS (cashier.php) is reserved for the cashier role — no permission routes here
             if (in_array('chef:access', $perms)) return 'chef.php';
             if (in_array('bar:access', $perms)) return 'bar.php';
             if (in_array('reception:access', $perms)) return 'reception.php';

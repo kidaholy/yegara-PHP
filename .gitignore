@@ -21,3 +21,7 @@ data/database.sqlite
 .vercel
 .next
 node_modules
+
+# database copies (GitHub 100MB limit / binary backups do not belong in git)
+data/database_backup.sqlite
+data/database.sqlite.45M

@@ -110,10 +110,12 @@ if ($isCashierView) {
                             class="text-xs font-bold uppercase tracking-widest text-[#c5a059] bg-[#c5a059]/10 px-4 py-2 rounded-lg hover:bg-[#c5a059]/20 transition-all flex items-center gap-2">
                             <i data-lucide="monitor" class="w-4 h-4"></i> Enter Kiosk
                         </a>
+                        <?php if (($_SESSION['role'] ?? '') === 'cashier'): ?>
                         <a href="cashier.php"
                             class="text-xs font-bold uppercase tracking-widest text-blue-400 hover:text-blue-300 transition-colors flex items-center gap-2">
                             Back to POS <i data-lucide="chevron-right" class="w-4 h-4"></i>
                         </a>
+                        <?php endif; ?>
                     </div>
                 </div>
 

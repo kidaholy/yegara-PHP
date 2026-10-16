@@ -4,7 +4,8 @@
  */
 require_once 'includes/layout.php';
 
-requireAuth(['cashier', 'admin'], 'cashier:access');
+requireAuth(['cashier']);
+if (($_SESSION['role'] ?? '') !== 'cashier') { header('Location: unauthorized.php'); exit; } // POS is restricted to the cashier role
 
 $tierId = trim($_GET['tier'] ?? '');
 $activeTier = $tierId !== '' ? getMenuTierById($tierId) : null;

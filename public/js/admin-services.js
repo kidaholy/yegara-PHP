@@ -284,7 +284,6 @@ const AdminServices = {
                             </div>
                         </div>
                         <div class="flex items-center gap-2 shrink-0">
-                            <a href="cashier.php?tier=${t.id}" class="px-4 py-2 rounded-lg border border-blue-500/30 text-blue-400 text-xs font-bold uppercase hover:bg-blue-500/10 transition-colors">Open POS</a>
                             <a href="vip-menu.php?tier=${t.id}" class="px-4 py-2 rounded-lg border border-[#c5a059]/40 text-[#c5a059] text-xs font-bold uppercase hover:bg-[#c5a059]/10 transition-colors">Manage Menu</a>
                             <button onclick="AdminServices.openTierModalById('${t.id}')" class="w-9 h-9 rounded-lg border border-gray-700 text-gray-400 hover:text-white hover:border-gray-600 transition-colors" title="Edit">
                                 <i data-lucide="edit-3" class="w-4 h-4 mx-auto"></i>

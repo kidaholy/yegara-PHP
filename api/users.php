@@ -57,6 +57,10 @@ try {
         $password = $data['password'] ?? '';
         $hashed = !empty($password) ? password_hash($password, PASSWORD_BCRYPT) : '';
 
+        // POS access is role-based (cashier only) — cashier:access can no longer be granted
+        $perms = is_array($data['permissions'] ?? []) ? $data['permissions'] : [];
+        $perms = array_values(array_filter($perms, fn($p) => $p !== 'cashier:access'));
+
         $db->create(['data' => [
             'name'               => $data['name'],
             'email'              => $data['email'],
@@ -66,7 +70,7 @@ try {
             'isActive'           => true,
             'floorId'            => $data['floorId'] ?? null,
             'assignedCategories' => $data['assignedCategories'] ?? [],
-            'permissions'        => $data['permissions'] ?? [],
+            'permissions'        => $perms,
         ]]);
 
         sendJson(['message' => 'User created', 'credentials' => ['email' => $data['email'], 'password' => $password]], 201);
@@ -94,7 +98,11 @@ try {
         if (!empty($data['role']))    $update['role']               = $data['role'];
         if (array_key_exists('floorId', $data)) $update['floorId']  = $data['floorId'];
         if (isset($data['assignedCategories'])) $update['assignedCategories'] = $data['assignedCategories'];
-        if (isset($data['permissions']))        $update['permissions']        = $data['permissions'];
+        if (isset($data['permissions'])) {
+            // POS access is role-based (cashier only) — cashier:access can no longer be granted
+            $perms = is_array($data['permissions']) ? $data['permissions'] : [];
+            $update['permissions'] = array_values(array_filter($perms, fn($p) => $p !== 'cashier:access'));
+        }
 
         if (!empty($data['password'])) {
             $update['password']      = password_hash($data['password'], PASSWORD_BCRYPT);

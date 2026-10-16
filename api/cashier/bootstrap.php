@@ -28,7 +28,7 @@ if (!isAuthenticated()) {
 }
 
 $role = $_SESSION['role'] ?? '';
-if (!in_array($role, ['cashier', 'admin'], true)) {
+if ($role !== 'cashier') { // POS data is cashier-only
     sendJson(['message' => 'Forbidden'], 403);
 }
 

@@ -29,7 +29,7 @@ const PERMISSION_GROUPS = {
     "Reports": ["reports:financial_summary", "reports:order_history", "reports:inventory_investment", "reports:store_investment", "reports:menu_item_sales", "reports:cashier_insights"],
     "Services": ["services:view", "services:create", "services:update", "services:delete"],
     "Settings": ["settings:view", "settings:update"],
-    "Interfaces": ["cashier:access", "chef:access", "bar:access", "reception:access", "display:access"]
+    "Interfaces": ["chef:access", "bar:access", "reception:access", "display:access"]
 };
 
 const ROLE_ICONS = {
@@ -433,7 +433,8 @@ window.handleFormSubmit = async (e) => {
         role: state.formData.role,
         floorId: e.target['floor-select']?.value,
         assignedCategories: state.formData.assignedCategories,
-        permissions: state.formData.permissions
+        // POS access is granted by the cashier role only — never as a permission
+        permissions: (state.formData.permissions || []).filter(p => p !== 'cashier:access')
     };
 
     try {

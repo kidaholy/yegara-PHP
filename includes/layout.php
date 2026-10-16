@@ -421,16 +421,19 @@ function renderTopNavLinks($role) {
 }
 
 function renderPosNavLinks($activeTab = 'standard') {
-    $tabs = [
-        ['key' => 'standard', 'label' => 'Standard POS', 'url' => 'cashier.php'],
-    ];
+    // POS tabs belong to the cashier role only — other roles see just Recent Orders
+    $tabs = [];
 
-    foreach (getMenuTiers() as $tier) {
-        $tabs[] = [
-            'key' => $tier['id'],
-            'label' => ($tier['name'] ?? 'VIP') . ' POS',
-            'url' => 'cashier.php?tier=' . urlencode($tier['id']),
-        ];
+    if (($_SESSION['role'] ?? '') === 'cashier') {
+        $tabs[] = ['key' => 'standard', 'label' => 'Standard POS', 'url' => 'cashier.php'];
+
+        foreach (getMenuTiers() as $tier) {
+            $tabs[] = [
+                'key' => $tier['id'],
+                'label' => ($tier['name'] ?? 'VIP') . ' POS',
+                'url' => 'cashier.php?tier=' . urlencode($tier['id']),
+            ];
+        }
     }
 
     $tabs[] = ['key' => 'recent', 'label' => 'Recent Orders', 'url' => 'orders.php?view=recent'];
