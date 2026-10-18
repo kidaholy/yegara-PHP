@@ -28,6 +28,32 @@ try {
     $categoryFilter = trim($_GET['category'] ?? '');
     $mainCategory = strtolower(trim($_GET['mainCategory'] ?? 'food'));
 
+    // Category scope: chef/bar stations only ever see the categories the admin
+    // assigned to their account (Staff page → assignedCategories).
+    // Admins and the display role stay unrestricted; an empty assignment
+    // locks the station down to nothing until the admin assigns categories.
+    $assignedCategories = null;
+    if (in_array($role, ['chef', 'bar'], true)) {
+        $me = null;
+        try {
+            $me = db('users')->findUnique(['where' => ['id' => $_SESSION['user_id'] ?? '']]);
+        } catch (Exception $e) {
+            $me = null;
+        }
+        $raw = is_array($me['assignedCategories'] ?? null) ? $me['assignedCategories'] : [];
+        $assignedCategories = array_values(array_unique(array_filter(
+            array_map(fn($c) => strtolower(trim((string)$c)), $raw),
+            fn($c) => $c !== ''
+        )));
+    }
+    $inScope = function ($category) use ($assignedCategories) {
+        if ($assignedCategories === null) {
+            return true; // unrestricted roles
+        }
+        $c = strtolower(trim((string)$category));
+        return $c !== '' && in_array($c, $assignedCategories, true);
+    };
+
     // Drinks can be 'served' at POS but still visible in Bar queue for fulfillment.
     // Food orders that are 'served' are considered finalized for the kitchen.
     $allowedOrderStatuses = ['pending', 'preparing'];
@@ -62,7 +88,9 @@ try {
     foreach ($orders as $order) {
         $scopedItems = array_values(array_filter(
             $itemsMap[$order['id']] ?? [],
-            fn($item) => strtolower($item['mainCategory'] ?? 'food') === $mainCategory && strtolower($item['status'] ?? '') !== 'completed'
+            fn($item) => strtolower($item['mainCategory'] ?? 'food') === $mainCategory
+                && strtolower($item['status'] ?? '') !== 'completed'
+                && $inScope($item['category'] ?? '')
         ));
 
         if (empty($scopedItems)) {
@@ -115,6 +143,9 @@ try {
             'tableLabel' => $tableLabel,
             'floorNumber' => $order['floorNumber'] ?? '',
             'floorLabel' => $floorLabel,
+            'distributions' => is_array($order['distributions'] ?? null)
+                ? array_values(array_filter(array_map('trim', $order['distributions']), fn($d) => $d !== ''))
+                : [],
             'createdAt' => $order['createdAt'] ?? '',
             'items' => array_map(fn($item) => [
                 'id' => $item['id'] ?? '',
@@ -136,7 +167,7 @@ try {
             continue;
         }
         $cat = trim($item['category'] ?? '');
-        if ($cat !== '') {
+        if ($cat !== '' && $inScope($cat)) {
             $categories[$cat] = true;
         }
     }
@@ -150,6 +181,7 @@ try {
             'queue' => $queue,
             'queueCount' => count($queue),
             'categories' => $categoryList,
+            'assignedCategories' => $assignedCategories, // null = unrestricted
         ],
     ]);
 } catch (Exception $e) {

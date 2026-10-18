@@ -231,6 +231,13 @@ try {
             $paymentMethod = $input['paymentMethod'] ?? 'cash';
             $batchNumber = $input['batchNumber'] ?? null;
             $distributions = $input['distributions'] ?? [];
+            if (!is_array($distributions)) {
+                $distributions = [];
+            }
+            $distributions = array_values(array_unique(array_filter(
+                array_map(fn($d) => trim((string)$d), $distributions),
+                fn($d) => $d !== ''
+            )));
             $totalAmount = (float)($input['totalAmount'] ?? 0);
             $orderItems = $input['items'] ?? [];
             $menuTierId = trim($input['menuTierId'] ?? '');
@@ -278,7 +285,7 @@ try {
                 'floorNumber' => $floorNumber,
                 'paymentMethod' => $paymentMethod,
                 'batchNumber' => $batchNumber,
-                'distributions' => is_array($distributions) ? $distributions : [],
+                'distributions' => $distributions,
                 'totalAmount' => $totalAmount,
                 'status' => $initialStatus, 
                 'isDeleted' => false,

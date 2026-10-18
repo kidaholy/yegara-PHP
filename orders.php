@@ -239,6 +239,14 @@ if ($isCashierView) {
                                                     class="text-[10px] font-black uppercase tracking-tighter px-2 py-0.5 rounded border <?php echo $statusCls; ?>">
                                                     <?php echo htmlspecialchars(ucfirst($status)); ?>
                                                 </span>
+                                                <?php foreach ((array) ($o['distributions'] ?? []) as $distChip):
+                                                    $distChip = trim((string)$distChip);
+                                                    if ($distChip === '') continue; ?>
+                                                    <span
+                                                        class="text-[10px] font-black uppercase tracking-tighter px-2 py-0.5 rounded border bg-amber-500/10 text-amber-400 border-amber-500/20 inline-flex items-center gap-1">
+                                                        <i data-lucide="truck" class="w-3 h-3"></i><?php echo htmlspecialchars($distChip); ?>
+                                                    </span>
+                                                <?php endforeach; ?>
                                             </div>
                                         </div>
                                     </div>

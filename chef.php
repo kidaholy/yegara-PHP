@@ -138,10 +138,23 @@ renderHeader('Kitchen');
         document.getElementById('active-filter-label').textContent = activeCategory || 'All Items';
     }
 
-    function renderQueue(queue) {
+    function renderQueue(queue, lockedOut) {
         const row = document.getElementById('queue-row');
         document.getElementById('queue-count').textContent = queue.length;
         document.getElementById('queue-count-label').textContent = queue.length ? `(${queue.length})` : '';
+
+        if (lockedOut) {
+            row.innerHTML = `
+                <div class="col-span-full flex flex-col items-center justify-center w-full py-16 text-center">
+                    <div class="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mb-4">
+                        <i data-lucide="lock" class="w-8 h-8 text-amber-500"></i>
+                    </div>
+                    <p class="text-lg font-bold text-gray-300">No Categories Assigned</p>
+                    <p class="text-sm text-gray-500 mt-1">Ask an admin to assign kitchen categories to your account</p>
+                </div>`;
+            lucide.createIcons();
+            return;
+        }
 
         if (!queue.length) {
             row.innerHTML = `
@@ -165,6 +178,7 @@ renderHeader('Kitchen');
                         ${order.menuTierName && order.menuTierName !== 'Standard' ? `<span class="text-[10px] font-bold uppercase tracking-wide px-2 py-1 rounded-md bg-purple-500/10 text-purple-300 border border-purple-500/20">${esc(order.menuTierName)}</span>` : ''}
                         <span class="text-[10px] font-bold uppercase tracking-wide px-2 py-1 rounded-md bg-blue-500/10 text-blue-400 border border-blue-500/20">${esc(order.floorLabel)}</span>
                         <span class="text-[10px] font-bold uppercase tracking-wide px-2 py-1 rounded-md bg-gray-800 text-gray-300 border border-gray-700">${esc(order.tableLabel)}</span>
+                        ${(order.distributions || []).map(d => `<span class="text-[10px] font-bold uppercase tracking-wide px-2 py-1 rounded-md bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center gap-1"><i data-lucide="truck" class="w-3 h-3"></i>${esc(String(d))}</span>`).join('')}
                         <span class="text-[10px] font-bold uppercase tracking-wide px-2 py-1 rounded-md bg-gray-800 text-gray-500 border border-gray-700 flex items-center gap-1">
                             <i data-lucide="clock" class="w-3 h-3"></i>${getTimeAgo(order.createdAt)}
                         </span>
@@ -214,8 +228,9 @@ renderHeader('Kitchen');
             if (!resp.ok) throw new Error(json.message || 'Failed to load queue');
 
             const data = json.data || {};
+            const lockedOut = Array.isArray(data.assignedCategories) && data.assignedCategories.length === 0;
             renderCategories(data.categories || []);
-            renderQueue(data.queue || []);
+            renderQueue(data.queue || [], lockedOut);
             document.getElementById('last-updated').textContent = 'Last update: ' + new Date().toLocaleTimeString();
         } catch (err) {
             document.getElementById('queue-row').innerHTML =

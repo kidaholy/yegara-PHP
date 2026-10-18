@@ -185,8 +185,7 @@ renderHeader($posTitle, ['nav' => 'pos', 'posTab' => $posTab]);
                             </div>
                             <i data-lucide="chevron-down" class="w-4 h-4 text-gray-600 transition-transform" id="dist-chevron"></i>
                         </button>
-                        <!-- Hidden native select for form submission -->
-                        <select id="distribution-select" class="hidden"></select>
+                        <!-- Selected distributions are held in selectedDists[] (multiple per order) -->
                         <!-- Custom dropdown panel -->
                         <div id="dist-panel" class="hidden absolute left-0 right-0 top-[calc(100%+8px)] z-50 bg-[#0d0d0d] border border-gray-800 rounded-2xl overflow-hidden shadow-2xl max-h-64 overflow-y-auto custom-gold-scrollbar">
                             <div id="dist-list"></div>
@@ -301,6 +300,7 @@ renderHeader($posTitle, ['nav' => 'pos', 'posTab' => $posTab]);
     let allItems = [];
     let categories = [];
     let distributions = [];
+    let selectedDists = [];
     let floorPlan = [];
     let allRooms = [];
     let cart = [];
@@ -431,7 +431,7 @@ renderHeader($posTitle, ['nav' => 'pos', 'posTab' => $posTab]);
         const floorId = document.getElementById('floor-id').value;
         const floorNumber = document.getElementById('floor-number').value;
         const room = roomNum ? allRooms.find(r => r.roomNumber === roomNum) : null;
-        const distribution = document.getElementById('distribution-select').value.trim() || null;
+        const distribution = selectedDists.join(' + ') || null;
         const batchNumber = document.getElementById('batch-number').value.trim() || null;
         const isRoomOrder = !!roomNum;
         const isBuyAndGo = !isRoomOrder && tableNum === 'Buy&Go';
@@ -525,12 +525,13 @@ renderHeader($posTitle, ['nav' => 'pos', 'posTab' => $posTab]);
 
     /* ── Custom Distribution Dropdown ── */
     function populateDistList(dists) {
+        distributions = Array.isArray(dists) ? dists : [];
         const list = document.getElementById('dist-list');
-        const sel  = document.getElementById('distribution-select');
-        sel.innerHTML = '<option value="">All Distributions</option>' +
-            dists.map(d => `<option value="${esc(d.name)}">${esc(d.name)}</option>`).join('');
-
-        const items = [{ name: '', label: 'All Distributions' }, ...dists.map(d => ({ name: d.name, label: d.name }))];
+        const items = [{ name: '', label: 'All Distributions' },
+            ...distributions.map(d => ({
+                name: d.name,
+                label: selectedDists.includes(d.name) ? '✓ ' + d.name : d.name
+            }))];
         list.innerHTML = items.map(item => `
             <button type="button" onclick="selectDist('${item.name.replace(/'/g,"\\'")}', '${item.label.replace(/'/g,"\\'")}')"\
                     class="w-full text-left px-5 py-4 text-[10px] font-black uppercase tracking-widest transition-all hover:bg-amber-500/10 hover:text-amber-400 text-gray-400 border-b border-gray-800/40 last:border-0">
@@ -546,16 +547,42 @@ renderHeader($posTitle, ['nav' => 'pos', 'posTab' => $posTab]);
         chevron.style.transform = isOpen ? '' : 'rotate(180deg)';
     }
 
-    function selectDist(value, label) {
-        document.getElementById('distribution-select').value = value;
-        document.getElementById('dist-label').textContent = label || 'All Distributions';
+    function updateDistLabel() {
+        const el = document.getElementById('dist-label');
+        if (!selectedDists.length) {
+            el.textContent = 'All Distributions';
+            el.removeAttribute('title');
+            return;
+        }
+        el.textContent = selectedDists.join(' + ');
+        el.title = selectedDists.join(', ');
+    }
+
+    function closeDistDropdown() {
         document.getElementById('dist-panel').classList.add('hidden');
         document.getElementById('dist-chevron').style.transform = '';
+    }
+
+    /* Toggle a distribution on/off — an order can carry any number of them */
+    function selectDist(value) {
+        if (!value) {
+            selectedDists = [];
+        } else if (selectedDists.includes(value)) {
+            selectedDists = selectedDists.filter(d => d !== value);
+        } else {
+            selectedDists = [...selectedDists, value];
+        }
+        populateDistList(distributions);
+        updateDistLabel();
+        if (!value) closeDistDropdown();
     }
 
     document.addEventListener('click', e => {
         const wrap = document.getElementById('dist-dropdown-wrap');
         if (wrap && !wrap.contains(e.target)) {
+            // A distribution toggle re-renders the list, detaching the clicked
+            // button before this handler sees it — that is an inside click.
+            if (e.target && e.target.isConnected === false) return;
             document.getElementById('dist-panel')?.classList.add('hidden');
             const ch = document.getElementById('dist-chevron');
             if (ch) ch.style.transform = '';
@@ -930,7 +957,7 @@ renderHeader($posTitle, ['nav' => 'pos', 'posTab' => $posTab]);
         try {
             btn.disabled = true;
             btn.textContent = 'Sending...';
-            const dist = document.getElementById('distribution-select').value;
+            const dist = [...selectedDists];
             const resp = await fetch('api/orders.php', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -947,7 +974,7 @@ renderHeader($posTitle, ['nav' => 'pos', 'posTab' => $posTab]);
                     floorNumber: document.getElementById('floor-number').value || null,
                     paymentMethod: 'cash',
                     batchNumber: document.getElementById('batch-number').value.trim() || null,
-                    distributions: dist ? [dist] : [],
+                    distributions: dist,
                     menuTierId: MENU_TIER_ID,
                     menuTierName: MENU_TIER_NAME,
                     menuCollection: POS_COLLECTION,
@@ -972,7 +999,7 @@ renderHeader($posTitle, ['nav' => 'pos', 'posTab' => $posTab]);
                 cart = [];
                 document.getElementById('batch-number').value = '';
                 clearRoomSelection();
-                selectDist('', 'All Distributions');
+                selectDist('');
                 setTableSelection('Buy&Go', '', '', 'Select Table');
                 renderCart();
 

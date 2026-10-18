@@ -198,9 +198,19 @@ class SqliteDB {
 
         $stmt = self::$pdo->prepare($sql);
         $stmt->execute($params);
-        $results = $stmt->fetchAll();
-        
-        return array_map([$this, 'decode'], $results);
+
+        // Stream rows instead of fetchAll() + array_map(): decoding one row at a
+        // time keeps the raw SQL strings out of memory alongside the decoded
+        // arrays, which matters for tables with tens of thousands of rows.
+        $results = [];
+        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $decoded = $this->decode($row);
+            if ($decoded !== null) {
+                $results[] = $decoded;
+            }
+        }
+
+        return $results;
     }
 
     public function count($args = []) {

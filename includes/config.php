@@ -13,6 +13,11 @@ define('API_DIR', BASE_DIR . '/api');
 // Timezone settings
 date_default_timezone_set('Africa/Addis_Ababa'); // Align with user's local time (+3:00)
 
+// The JSON-per-row SQLite adapter decodes whole tables for the admin Orders / Reports
+// pages (24k+ orders, 27k+ items ≈ 180 MB peak), far beyond the 128 MB default.
+// Raise the ceiling; hosts that cap memory via php_admin_value will still clamp this.
+ini_set('memory_limit', '512M');
+
 // Authentication settings
 define('SESSION_LIFETIME', 7 * 24 * 60 * 60); // 7 days in seconds
 
