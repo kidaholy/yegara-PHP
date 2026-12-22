@@ -860,6 +860,39 @@ const ReportHub = {
         this.setTimeRange('month');
     },
 
+    async confirmRemoveRangeData() {
+        if (this.timeRange !== 'duration' || !this.dateRangeStart || !this.dateRangeEnd) {
+            alert('Select a Duration first (From and To dates), then press Apply.');
+            return;
+        }
+        const start = this.dateRangeStart;
+        const end = this.dateRangeEnd;
+
+        if (!confirm(`REMOVE REPORT DATA: This permanently deletes orders, order items, room bookings, expenses, stock logs and restock history from ${start} to ${end}. Continue?`)) return;
+        if (!confirm('FINAL CONFIRMATION: This action is irreversible. Delete this data now?')) return;
+
+        try {
+            this.setLoading(true);
+            const res = await this.api('DELETE', `api/reports/remove-data.php?startDate=${encodeURIComponent(start)}&endDate=${encodeURIComponent(end)}`);
+            const d = res?.data || {};
+            alert(
+                `Data removed for ${start} to ${end}.\n` +
+                `Orders: ${d.orders ?? 0}\n` +
+                `Order items: ${d.orderItems ?? 0}\n` +
+                `Room bookings: ${d.receptionRequests ?? 0}\n` +
+                `Daily expenses: ${d.dailyExpenses ?? 0}\n` +
+                `Operational expenses: ${d.operationalExpenses ?? 0}\n` +
+                `Stock logs: ${d.storeLogs ?? 0}\n` +
+                `Restock entries: ${d.restockHistoryEntries ?? 0}`
+            );
+            this.fetchAllData();
+        } catch (err) {
+            alert('Remove failed: ' + (err.message || err));
+        } finally {
+            this.setLoading(false);
+        }
+    },
+
     setOrderTab(t) { this.orderHistoryTab = t; this.renderActiveSlide(); },
     setMenuTab(t) { this.menuSalesTab = t; this.updateMenuSalesView(); },
     setMenuSearch(v) { this.menuSearchTerm = v; this.updateMenuSalesView(); },

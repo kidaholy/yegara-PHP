@@ -49,6 +49,7 @@ renderHeader("Business Intelligence");
   window.reportSlides = <?= json_encode($slides) ?>;
   window.userPermissions = <?= json_encode($userPermissions) ?>;
   window.companyName = "Abe Hotel & POS";
+  window.isAdmin = <?= json_encode($isAdmin) ?>;
 </script>
 
 <div class="min-h-screen w-full bg-[#0f1110] text-gray-300 font-sans selection:bg-[#c5a059]/30 p-6 lg:p-12 flex justify-center">
@@ -108,6 +109,15 @@ renderHeader("Business Intelligence");
                             class="bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-sm font-semibold text-gray-200 focus:border-[#c5a059] outline-none w-44 transition-colors cursor-pointer">
                         <i data-lucide="calendar" class="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none"></i>
                     </div>
+
+                    <?php if ($isAdmin): ?>
+                    <!-- Remove report data for the selected duration -->
+                    <button onclick="ReportHub.confirmRemoveRangeData()" title="Remove data in the selected duration"
+                        class="no-print px-4 py-2 rounded-lg border border-red-500/20 bg-red-500/10 text-red-400 text-[10px] font-black uppercase tracking-widest hover:bg-red-500/20 transition-colors flex items-center gap-2">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        Remove Data
+                    </button>
+                    <?php endif; ?>
 
                     <!-- Print -->
                     <button onclick="window.print()" class="w-10 h-10 rounded-lg bg-gray-800 border border-gray-700 flex items-center justify-center text-gray-400 hover:text-white hover:bg-gray-700 transition-colors">
