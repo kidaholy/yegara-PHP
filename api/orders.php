@@ -221,6 +221,32 @@ try {
             sendJson(['success' => true, 'updatedCount' => $count]);
         }
 
+        // --- REMOVE DUPLICATE ORDERS (Admin cleanup) ---
+        if ($action === 'remove-duplicates') {
+            if (!$isAdmin) sendJson(['message' => 'Admin only'], 403);
+
+            $pairs = findDuplicateOrderPairs();
+            $removed = 0;
+            foreach ($pairs as $pair) {
+                $dup = $pair['remove'];
+                $items = db('orderItems')->findMany(['where' => ['orderId' => $dup['id'], 'isDeleted' => false]]);
+                $consumptionMap = calculateStockConsumption($items);
+                applyStockAdjustment($consumptionMap, 1); // Restore stock for the extra copy
+
+                db('orders')->update([
+                    'where' => ['id' => $dup['id']],
+                    'data' => [
+                        'isDeleted' => true,
+                        'status' => 'cancelled',
+                        'duplicateOf' => $pair['keep']['id'],
+                        'updatedAt' => date('Y-m-d H:i:s')
+                    ]
+                ]);
+                $removed++;
+            }
+            sendJson(['success' => true, 'count' => $removed]);
+        }
+
         // --- CREATE ORDER (No action provided) ---
         if (!$action) {
             $tableNumber = $input['tableNumber'] ?? 'Buy&Go';
@@ -256,29 +282,85 @@ try {
 
             if (empty($orderItems)) sendJson(['message' => 'Order items required'], 400);
 
-            // Fetch and validate stock
-            $consumptionMap = calculateStockConsumption($orderItems);
-            try {
-                validateStockAvailability($consumptionMap);
-            } catch (Exception $e) {
-                sendJson(['message' => $e->getMessage()], 400);
-            }
+            $clientRequestId = substr(trim((string)($input['clientRequestId'] ?? '')), 0, 100);
 
-            // Determine initial status: 'served' if ONLY drinks, 'pending' if it has ANY food
-            $hasFood = false;
-            foreach ($orderItems as $it) {
-                if (strtolower($it['mainCategory'] ?? 'food') === 'food') {
-                    $hasFood = true;
-                    break;
+            // Serialize order creation so two requests cannot pass the duplicate check together.
+            $lockFp = @fopen(DATA_DIR . '/order-create.lock', 'c');
+            if ($lockFp) @flock($lockFp, LOCK_EX);
+            $releaseLock = function () use (&$lockFp) {
+                if ($lockFp) {
+                    @flock($lockFp, LOCK_UN);
+                    @fclose($lockFp);
+                    $lockFp = null;
                 }
-            }
-            $initialStatus = $hasFood ? 'pending' : 'served';
+            };
 
-            // Create Order — daily sequence: 1, 2, 3… resets each day
-            $orderNumber = nextDailyOrderNumber();
-            $order = db('orders')->create(['data' => [
-                'orderNumber' => $orderNumber,
-                'tableNumber' => $tableNumber,
+            try {
+                // 1) Same retry key: the cashier already sent this order (response was lost/slow).
+                if ($clientRequestId !== '') {
+                    $existing = db('orders')->findUnique(['where' => ['clientRequestId' => $clientRequestId]]);
+                    if ($existing) {
+                        if (empty($existing['isDeleted'])) {
+                            $releaseLock();
+                            sendJson([
+                                'success' => true,
+                                'orderNumber' => $existing['orderNumber'],
+                                'id' => $existing['id'],
+                                'duplicate' => true,
+                                'message' => 'Order already saved'
+                            ], 200);
+                        }
+                        // Old retry key belongs to a deleted order: do not store it again.
+                        $clientRequestId = '';
+                    }
+                }
+
+                // 2) Same table + same items sent again in the last few seconds: return the first one.
+                $incomingSignature = orderDedupSignature([
+                    'tableNumber' => $tableNumber,
+                    'roomNumber' => $roomNumber,
+                    'floorId' => $floorId,
+                    'batchNumber' => $batchNumber,
+                    'distributions' => $distributions,
+                    'totalAmount' => $totalAmount,
+                ], $orderItems);
+                $duplicate = findRecentDuplicateOrder($incomingSignature, 10);
+                if ($duplicate) {
+                    $releaseLock();
+                    sendJson([
+                        'success' => true,
+                        'orderNumber' => $duplicate['orderNumber'],
+                        'id' => $duplicate['id'],
+                        'duplicate' => true,
+                        'message' => 'Order already saved'
+                    ], 200);
+                }
+
+                // Fetch and validate stock
+                $consumptionMap = calculateStockConsumption($orderItems);
+                try {
+                    validateStockAvailability($consumptionMap);
+                } catch (Exception $e) {
+                    $releaseLock();
+                    sendJson(['message' => $e->getMessage()], 400);
+                }
+
+                // Determine initial status: 'served' if ONLY drinks, 'pending' if it has ANY food
+                $hasFood = false;
+                foreach ($orderItems as $it) {
+                    if (strtolower($it['mainCategory'] ?? 'food') === 'food') {
+                        $hasFood = true;
+                        break;
+                    }
+                }
+                $initialStatus = $hasFood ? 'pending' : 'served';
+
+                // Create Order — daily sequence: 1, 2, 3… resets each day
+                $orderNumber = nextDailyOrderNumber();
+                $order = db('orders')->create(['data' => [
+                    'orderNumber' => $orderNumber,
+                    'clientRequestId' => $clientRequestId ?: null,
+                    'tableNumber' => $tableNumber,
                 'roomNumber' => $roomNumber,
                 'guestName' => $guestName,
                 'floorId' => $floorId,
@@ -294,44 +376,49 @@ try {
                 'updatedAt' => date('Y-m-d H:i:s'),
                 'servedAt' => ($initialStatus === 'served') ? date('Y-m-d H:i:s') : null,
                 'type' => 'cashier',
-                'menuTierId' => $menuTierId ?: null,
-                'menuTierName' => $menuTierName,
-                'menuCollection' => $menuCollection,
-            ]]);
-
-            // Create Order Items
-            foreach ($orderItems as $it) {
-                $menuItem = !empty($it['menuItemId'])
-                    ? findMenuItemInCollections($it['menuItemId'], $activeTier)
-                    : null;
-
-                $mainCategory = $it['mainCategory'] ?? $menuItem['mainCategory'] ?? 'Food';
-                $category = $it['category'] ?? $menuItem['category'] ?? '';
-                $menuId = $it['menuId'] ?? $menuItem['menuId'] ?? '';
-
-                db('orderItems')->create(['data' => [
-                    'orderId' => $order['id'],
-                    'menuItemId' => $it['menuItemId'],
-                    'menuId' => (string)$menuId,
-                    'name' => $it['name'],
-                    'quantity' => $it['quantity'],
-                    'price' => $it['price'],
-                    'notes' => $it['notes'] ?? '',
-                    'category' => $category,
-                    'mainCategory' => $mainCategory,
                     'menuTierId' => $menuTierId ?: null,
                     'menuTierName' => $menuTierName,
-                    'menuTier' => $menuTierName,
                     'menuCollection' => $menuCollection,
-                    'status' => strtolower($mainCategory) === 'drinks' ? 'served' : 'pending',
-                    'isDeleted' => false,
                 ]]);
+
+                // Create Order Items
+                foreach ($orderItems as $it) {
+                    $menuItem = !empty($it['menuItemId'])
+                        ? findMenuItemInCollections($it['menuItemId'], $activeTier)
+                        : null;
+
+                    $mainCategory = $it['mainCategory'] ?? $menuItem['mainCategory'] ?? 'Food';
+                    $category = $it['category'] ?? $menuItem['category'] ?? '';
+                    $menuId = $it['menuId'] ?? $menuItem['menuId'] ?? '';
+
+                    db('orderItems')->create(['data' => [
+                        'orderId' => $order['id'],
+                        'menuItemId' => $it['menuItemId'],
+                        'menuId' => (string)$menuId,
+                        'name' => $it['name'],
+                        'quantity' => $it['quantity'],
+                        'price' => $it['price'],
+                        'notes' => $it['notes'] ?? '',
+                        'category' => $category,
+                        'mainCategory' => $mainCategory,
+                        'menuTierId' => $menuTierId ?: null,
+                        'menuTierName' => $menuTierName,
+                        'menuTier' => $menuTierName,
+                        'menuCollection' => $menuCollection,
+                        'status' => strtolower($mainCategory) === 'drinks' ? 'served' : 'pending',
+                        'isDeleted' => false,
+                    ]]);
+                }
+
+                // Deduct Stock
+                applyStockAdjustment($consumptionMap, -1);
+
+                $releaseLock();
+                sendJson(['success' => true, 'orderNumber' => $orderNumber, 'id' => $order['id']], 201);
+            } catch (Throwable $e) {
+                $releaseLock();
+                sendJson(['message' => $e->getMessage()], 500);
             }
-
-            // Deduct Stock
-            applyStockAdjustment($consumptionMap, -1);
-
-            sendJson(['success' => true, 'orderNumber' => $orderNumber, 'id' => $order['id']], 201);
         }
     }
 

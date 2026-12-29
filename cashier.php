@@ -304,6 +304,13 @@ renderHeader($posTitle, ['nav' => 'pos', 'posTab' => $posTab]);
     let floorPlan = [];
     let allRooms = [];
     let cart = [];
+    let placingOrder = false;
+    let orderRequestId = null;
+
+    function newOrderRequestId() {
+        if (window.crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+        return 'req-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+    }
     let activeTab = '';
     let selectedCategory = '';
     let mainCategories = [];
@@ -901,6 +908,7 @@ renderHeader($posTitle, ['nav' => 'pos', 'posTab' => $posTab]);
     function addToCart(itemId) {
         const item = allItems.find(i => i.id === itemId);
         if (!item) return;
+        orderRequestId = null;
         const ex = cart.find(c => c.id === itemId);
         if (ex) ex.quantity++;
         else cart.push({ ...item, quantity: 1, notes: '' });
@@ -952,8 +960,11 @@ renderHeader($posTitle, ['nav' => 'pos', 'posTab' => $posTab]);
     }
 
     async function placeOrder() {
+        if (placingOrder) return;
         const btn = document.getElementById('place-order-btn');
         const old = btn.innerHTML;
+        placingOrder = true;
+        if (!orderRequestId) orderRequestId = newOrderRequestId();
         try {
             btn.disabled = true;
             btn.textContent = 'Sending...';
@@ -962,6 +973,7 @@ renderHeader($posTitle, ['nav' => 'pos', 'posTab' => $posTab]);
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
+                    clientRequestId: orderRequestId,
                     tableNumber: getOrderDestination(),
                     roomNumber: document.getElementById('room-number').value || null,
                     guestName: (() => {
@@ -997,6 +1009,7 @@ renderHeader($posTitle, ['nav' => 'pos', 'posTab' => $posTab]);
                 const orderData = buildOrderReceiptData(result.orderNumber, [...cart], totalAmount);
 
                 cart = [];
+                orderRequestId = null;
                 document.getElementById('batch-number').value = '';
                 clearRoomSelection();
                 selectDist('');
@@ -1013,7 +1026,7 @@ renderHeader($posTitle, ['nav' => 'pos', 'posTab' => $posTab]);
                 }, 150);
             } else alert('Error: ' + (result.message || 'Failed'));
         } catch { alert('Server error.'); }
-        finally { btn.disabled = !cart.length; btn.innerHTML = old; }
+        finally { placingOrder = false; btn.disabled = !cart.length; btn.innerHTML = old; }
     }
 
 
@@ -1031,13 +1044,14 @@ renderHeader($posTitle, ['nav' => 'pos', 'posTab' => $posTab]);
         const q = e.target.closest('.qty-btn');
         if (q) {
             const i = +q.dataset.qty;
+            orderRequestId = null;
             cart[i].quantity += +q.dataset.delta;
             if (cart[i].quantity < 1) cart.splice(i, 1);
             renderCart();
             return;
         }
         const rm = e.target.closest('[data-remove]');
-        if (rm) { cart.splice(+rm.dataset.remove, 1); renderCart(); }
+        if (rm) { orderRequestId = null; cart.splice(+rm.dataset.remove, 1); renderCart(); }
     });
 
     document.getElementById('place-order-btn').onclick = placeOrder;
