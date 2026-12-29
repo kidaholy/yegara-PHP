@@ -688,12 +688,6 @@ renderHeader($title);
 
                         <?php if ($filter_status !== 'cashier'): ?>
                             <div class="flex items-center gap-2 lg:gap-3 ml-auto">
-                                <?php if ($isAdmin): ?>
-                                <button onclick="handleBulkAction('remove-duplicates')"
-                                    class="flex items-center gap-2 px-3 lg:px-5 py-2 lg:py-2.5 bg-red-600/90 text-white text-xs lg:text-sm font-bold rounded-lg hover:bg-red-600 active:scale-95 transition-all">
-                                    <i data-lucide="trash-2" class="w-4 h-4"></i> <span class="hidden sm:inline">Remove Duplicates</span>
-                                </button>
-                                <?php endif; ?>
                                 <button onclick="handleBulkAction('bulk-serve')"
                                     class="flex items-center gap-2 px-3 lg:px-5 py-2 lg:py-2.5 bg-[#c5a059] text-gray-900 text-xs lg:text-sm font-bold rounded-lg hover:bg-[#b08d4a] active:scale-95 transition-all">
                                     <i data-lucide="check-check" class="w-4 h-4"></i> <span class="hidden sm:inline">Mark All as Served</span>
@@ -958,12 +952,10 @@ renderHeader($title);
         // Logic functions matching the spec's JS structure
         async function handleBulkAction(action) {
             let title = action === 'bulk-serve' ? 'Mark All as Served' :
-                action === 'empty-trash' ? 'Empty Trash' :
-                action === 'remove-duplicates' ? 'Remove Duplicate Orders' : 'Delete All Orders';
+                action === 'empty-trash' ? 'Empty Trash' : 'Delete All Orders';
 
             let message = action === 'bulk-serve' ? 'Mark all active orders as served? Stock will be updated.' :
                 action === 'empty-trash' ? 'This permenently deletes all records in the trash. This cannot be undone.' :
-                action === 'remove-duplicates' ? 'The second copy of an order sent twice in a row (same table, same items, same cashier, within 1 minute) will be moved to deleted history and its stock restored. Continue?' :
                     'Move all active orders to the deleted history?';
 
             if (!confirm(`${title}\n\n${message}`)) return;
@@ -976,7 +968,6 @@ renderHeader($title);
                 });
                 const data = await res.json();
                 if (data.success) {
-                    if (action === 'remove-duplicates') alert(data.count + ' duplicate order(s) removed.');
                     location.reload();
                 } else {
                     alert(data.message || 'Action failed');
